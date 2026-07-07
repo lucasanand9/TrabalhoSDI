@@ -1,0 +1,19 @@
+.venv/
+venv/
+env/
+
+# Cache do Python
+__pycache__/
+*.pyc
+
+# Configurações de IDE (Opcional, mas recomendado)
+.vscode/
+.idea/
+
+# Dados do Cassandra (MUITO IMPORTANTE: Não enviar os volumes para o GitHub)
+dados-node1/
+dados-node2/
+dados-node3/
+
+
+*.csv

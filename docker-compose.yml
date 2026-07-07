@@ -1,0 +1,91 @@
+services:
+  cassandra-node1:
+    image: cassandra:latest
+    container_name: cassandra-node1
+    ports:
+      - "9042:9042" # Porta padrão de comunicação com a aplicação
+    environment:
+      - CASSANDRA_CLUSTER_NAME=FrotaCluster
+      - CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch
+      - CASSANDRA_SEEDS=cassandra-node1
+      - MAX_HEAP_SIZE=1024M
+      - HEAP_NEWSIZE=256M
+    networks:
+      - cassandra-net
+    healthcheck:
+      test: ["CMD", "cqlsh", "-e", "describe keyspaces"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 40s # Dá 40 segundos de "folga" para o Java carregar antes de começar
+    volumes:
+      - ./dados-node1:/var/lib/cassandra  # <- Salva os dados na pasta do seu PC
+
+  cassandra-node2:
+    image: cassandra:latest
+    container_name: cassandra-node2
+    depends_on:
+      cassandra-node1:
+        condition: service_healthy
+    ports:
+      - "9043:9042" # Expondo o nó 2 na porta 9043 do Windows
+    environment:
+      - CASSANDRA_CLUSTER_NAME=FrotaCluster
+      - CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch
+      - CASSANDRA_SEEDS=cassandra-node1
+      - MAX_HEAP_SIZE=1024M
+      - HEAP_NEWSIZE=256M
+    networks:
+      - cassandra-net
+    volumes:
+      - ./dados-node2:/var/lib/cassandra  # <- Salva os dados na pasta do seu PC
+
+  cassandra-node3:
+    image: cassandra:latest
+    container_name: cassandra-node3
+    depends_on:
+      cassandra-node1:
+        condition: service_healthy
+    ports:
+      - "9044:9042" # Expondo o nó 3 na porta 9044 do Windows
+    environment:
+      - CASSANDRA_CLUSTER_NAME=FrotaCluster
+      - CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch
+      - CASSANDRA_SEEDS=cassandra-node1
+      - MAX_HEAP_SIZE=1024M
+      - HEAP_NEWSIZE=256M
+    networks:
+      - cassandra-net
+    volumes:
+      - ./dados-node3:/var/lib/cassandra  # <- Salva os dados na pasta do seu PC
+  
+  simulador-python:
+    build: . # Diz para o Docker ler o seu Dockerfile na pasta atual
+    container_name: simulador-frota
+    depends_on:
+      cassandra-node1:
+        condition: service_healthy
+      cassandra-node2:
+        condition: service_started
+      cassandra-node3:
+        condition: service_started
+    networks:
+      - cassandra-net # Coloca o Python na mesma rede do banco!
+
+      
+  monitor-nodos:
+    image: python:3.12-slim
+    container_name: monitor-nodos
+    # O -u no python faz os prints aparecerem na hora no log do Docker
+    command: bash -c "pip install --no-cache-dir cassandra-driver pandas && python -u /app/monitor_nodos.py"
+    volumes:
+      - ./:/app  # Mapeia a pasta atual do Windows para dentro do container
+    networks:
+      - cassandra-net
+    depends_on:
+      cassandra-node1:
+        condition: service_healthy # Aguarda o nó 1 estar 100% pronto
+
+networks:
+  cassandra-net:
+    driver: bridge
